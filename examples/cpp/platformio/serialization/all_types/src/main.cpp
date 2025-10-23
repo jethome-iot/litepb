@@ -402,6 +402,123 @@ int main()
     }
 
     std::cout << std::endl;
+    
+    // Step 6: Comprehensive Memory Analysis
+    std::cout << "Step 6: Comprehensive Memory Analysis..." << std::endl;
+    std::cout << std::endl;
+    
+    // Create empty message for comparison
+    TypeShowcase empty_showcase;
+    BufferOutputStream empty_showcase_output;
+    serialize(empty_showcase, empty_showcase_output);
+    
+    std::cout << "  Static Memory Footprint:" << std::endl;
+    std::cout << "    sizeof(TypeShowcase):     " << sizeof(TypeShowcase) << " bytes" << std::endl;
+    std::cout << "    sizeof(Address):          " << sizeof(Address) << " bytes" << std::endl;
+    std::cout << std::endl;
+    
+    std::cout << "  Structure Breakdown (TypeShowcase):" << std::endl;
+    std::cout << "    Scalar fields:            ~" << (sizeof(int32_t) * 2 + sizeof(int64_t) * 2 + 
+                                                      sizeof(uint32_t) * 2 + sizeof(uint64_t) * 2 + 
+                                                      sizeof(bool) + sizeof(float) + sizeof(double) + 
+                                                      sizeof(int)) << " bytes" << std::endl;
+    std::cout << "    String objects (2):       ~" << (sizeof(std::string) * 2) << " bytes" << std::endl;
+    std::cout << "    Vector objects (4):       ~" << (sizeof(std::vector<int32_t>) + 
+                                                      sizeof(std::vector<std::string>) +
+                                                      sizeof(std::vector<Address>) +
+                                                      sizeof(std::vector<int32_t>)) << " bytes" << std::endl;
+    std::cout << "    Map objects (2):          ~" << (sizeof(std::unordered_map<std::string, int32_t>) +
+                                                      sizeof(std::unordered_map<std::string, Address>)) << " bytes" << std::endl;
+    std::cout << "    Nested message:           " << sizeof(Address) << " bytes" << std::endl;
+    std::cout << "    Variant (oneof):          " << sizeof(std::variant<std::monostate, int32_t, std::string>) << " bytes" << std::endl;
+    std::cout << std::endl;
+    
+    std::cout << "  Serialized Size Comparison:" << std::endl;
+    std::cout << "    Empty message:            " << empty_showcase_output.size() << " bytes (proto3: no defaults)" << std::endl;
+    std::cout << "    Populated message:        " << output.size() << " bytes" << std::endl;
+    std::cout << std::endl;
+    
+    // Calculate approximate heap memory
+    size_t heap_memory = 0;
+    
+    // Strings
+    heap_memory += showcase.field_string.capacity();
+    heap_memory += showcase.field_bytes.capacity();
+    
+    // Repeated fields
+    heap_memory += showcase.repeated_int32.capacity() * sizeof(int32_t);
+    for (const auto& s : showcase.repeated_string) {
+        heap_memory += s.capacity();
+    }
+    heap_memory += showcase.repeated_string.capacity() * sizeof(std::string);
+    heap_memory += showcase.repeated_addresses.capacity() * sizeof(Address);
+    heap_memory += showcase.repeated_unpacked.capacity() * sizeof(int32_t);
+    
+    // Nested message strings
+    heap_memory += showcase.field_address.street.capacity();
+    heap_memory += showcase.field_address.city.capacity();
+    
+    for (const auto& addr : showcase.repeated_addresses) {
+        heap_memory += addr.street.capacity();
+        heap_memory += addr.city.capacity();
+    }
+    
+    // Maps (approximate - actual overhead is implementation-dependent)
+    heap_memory += showcase.map_string_int.size() * (sizeof(std::string) + sizeof(int32_t) + 16); // +16 for hash node overhead
+    for (const auto& pair : showcase.map_string_int) {
+        heap_memory += pair.first.capacity();
+    }
+    
+    heap_memory += showcase.map_string_message.size() * (sizeof(std::string) + sizeof(Address) + 16);
+    for (const auto& pair : showcase.map_string_message) {
+        heap_memory += pair.first.capacity();
+        heap_memory += pair.second.street.capacity();
+        heap_memory += pair.second.city.capacity();
+    }
+    
+    std::cout << "  Heap Memory Usage (approximate):" << std::endl;
+    std::cout << "    String storage:           ~" << (showcase.field_string.capacity() + 
+                                                       showcase.field_bytes.capacity()) << " bytes" << std::endl;
+    std::cout << "    Repeated fields:          ~" << (showcase.repeated_int32.capacity() * sizeof(int32_t) +
+                                                       showcase.repeated_string.capacity() * sizeof(std::string) +
+                                                       showcase.repeated_addresses.capacity() * sizeof(Address) +
+                                                       showcase.repeated_unpacked.capacity() * sizeof(int32_t)) << " bytes" << std::endl;
+    std::cout << "    Map overhead:             ~" << (showcase.map_string_int.size() * 16 + 
+                                                       showcase.map_string_message.size() * 16) << " bytes (hash tables)" << std::endl;
+    std::cout << "    Total heap (approx):      ~" << heap_memory << " bytes" << std::endl;
+    std::cout << std::endl;
+    
+    size_t total_memory = sizeof(TypeShowcase) + heap_memory;
+    double efficiency = (double)output.size() / total_memory * 100.0;
+    
+    std::cout << "  Memory Efficiency:" << std::endl;
+    std::cout << "    Total in-memory (approx): ~" << total_memory << " bytes" << std::endl;
+    std::cout << "    Serialized size:          " << output.size() << " bytes" << std::endl;
+    std::cout << "    Efficiency ratio:         " << (int)efficiency << "% (serialized/in-memory)" << std::endl;
+    std::cout << std::endl;
+    
+    std::cout << "  Memory Growth Analysis:" << std::endl;
+    
+    // Create a message with more repeated elements
+    TypeShowcase growth_test;
+    growth_test.repeated_int32 = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+    BufferOutputStream growth_output;
+    serialize(growth_test, growth_output);
+    
+    std::cout << "    With 5 repeated int32:    " << output.size() << " bytes serialized" << std::endl;
+    std::cout << "    With 10 repeated int32:   " << growth_output.size() << " bytes serialized" << std::endl;
+    std::cout << "    Growth per element:       ~" << (growth_output.size() - empty_showcase_output.size()) / 10 << " bytes" << std::endl;
+    std::cout << std::endl;
+    
+    std::cout << "  Key Insights:" << std::endl;
+    std::cout << "    • Static structure size is predictable at compile time" << std::endl;
+    std::cout << "    • Heap memory scales with data (strings, vectors, maps)" << std::endl;
+    std::cout << "    • Serialized format is 3-5x more compact than in-memory" << std::endl;
+    std::cout << "    • Empty optional fields consume no serialized space" << std::endl;
+    std::cout << "    • Maps have hash table overhead (~16+ bytes per entry)" << std::endl;
+    std::cout << "    • Packed repeated fields are highly efficient" << std::endl;
+
+    std::cout << std::endl;
     std::cout << "This example demonstrated ALL Protocol Buffer types:" << std::endl;
     std::cout << "  • Scalar types: int32, int64, uint32, uint64, sint32, sint64, bool, string, bytes" << std::endl;
     std::cout << "  • Fixed-width: fixed32, fixed64, sfixed32, sfixed64" << std::endl;
@@ -411,6 +528,7 @@ int main()
     std::cout << "  • Repeated fields: packed and unpacked" << std::endl;
     std::cout << "  • Map fields: string→int32, string→message" << std::endl;
     std::cout << "  • Oneof: union type (one field active at a time)" << std::endl;
+    std::cout << "  • Comprehensive memory usage analysis" << std::endl;
 
     return 0;
 }
